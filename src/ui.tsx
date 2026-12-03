@@ -31,10 +31,11 @@ export function band(table: Table, view: View, columns: number): RenderElement |
   return <Text>{short(`${count} offene ${count === 1 ? 'Frage' : 'Fragen'}${view.notice ? ' · teils unlesbar' : ''} · /open-points`, columns)}</Text>
 }
 
-function pointRow(table: Table, point: Point, now: number, onPress: () => void): RenderElement {
+function pointRow(table: Table, point: Point, now: number, onPress: () => void, sessionHeading?: string): RenderElement {
   const { Box, Text, Button } = table
   return <Box flexDirection="column" gap={1}>
     <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+      {sessionHeading && <Text bold>{sessionHeading}</Text>}
       <Button plain dimColor key={`point-${point.id}`} label={point.label} onPress={onPress} />
       <Text dimColor>{`seit ${age(point.created, now)}`}</Text>
     </Box>
@@ -82,8 +83,7 @@ export function panel(table: Table, view: View, columns: number, now: number, ac
           const startsSession = view.all && (startsState || previous?.owner !== point.owner)
           return <Box key={point.id} flexDirection="column" gap={1}>
             {startsState && point.inProgress && <Text dimColor>In Arbeit</Text>}
-            {startsSession && <Text bold>{point.owner}</Text>}
-            {pointRow(table, point, now, () => actions.select(point.id))}
+            {pointRow(table, point, now, () => actions.select(point.id), startsSession ? point.owner : undefined)}
           </Box>
         })}
         {last > 0 && <Box flexDirection="row" flexWrap="wrap" columnGap={3}>
