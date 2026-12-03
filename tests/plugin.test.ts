@@ -8,7 +8,7 @@ function setup(on: On, owner = 'demo-main') {
   const world = { calls: [] as string[][], items: [raw()], fail: false, identityFails: false, opened: [] as string[], commands: [] as string[] }
   const clock = mock.clock(on, { now: Date.parse('2026-01-01T12:00:00Z') })
   mock.store(on)
-  on('env.get', () => ({ value: 'p-demo' }))
+  on('env.get', (_$, e) => ({ value: e.name === 'HOME' ? '/demo' : 'p-demo' }))
   on('process.run', (_$, e) => {
     world.calls.push([...e.argv])
     return { value: e.argv[0] === 'herdr' && world.identityFails ? done('', 1) : e.argv[0] === 'herdr' ? done(JSON.stringify({ result: { agents: [{ pane_id: 'p-demo', name: owner }] } })) : world.fail ? done('', 1) : done(JSON.stringify({ items: world.items })) }
@@ -16,6 +16,8 @@ function setup(on: On, owner = 'demo-main') {
   on('command.register', (_$, e) => { world.commands.push(e.name); return { value: { command: e.name } } })
   on('ui.open', (_$, e) => { world.opened.push(e.id); return { value: { isPlaced: true } } })
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('classic.SessionStart', () => ({ watchPaths: ['/demo/existing'] }))
+  on('classic.FileChanged', () => ({}))
   on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Text', children: ['other mod band'] }))
   return { world, clock }
 }
@@ -160,4 +162,22 @@ test('retries an unknown identity without overriding an explicit all-sessions ch
   expect(text(await pane.drawn())).toContain('demo-main')
   expect(text(await pane.drawn())).not.toContain('Session wird ermittelt')
   await pane.unmount()
+})
+
+test('watches only the register and coalesces atomic replacement events into one read', async ($, on) => {
+  const { world, clock } = setup(on)
+  const registered = await $.classic.SessionStart({ source: 'startup' })
+  expect(registered.watchPaths).toEqual(['/demo/existing', '/demo/.local/state/agent-os/waits/register.json'])
+  await start($, clock)
+  const before = world.calls.filter(a => a[0] === 'aos-wait').length
+  await $.classic.FileChanged({ file_path: '/demo/other.json', event: 'change' })
+  await clock.advance(150)
+  expect(world.calls.filter(a => a[0] === 'aos-wait').length).toBe(before)
+  for (const event of ['unlink', 'add', 'change'] as const) {
+    await $.classic.FileChanged({ file_path: '/demo/.local/state/agent-os/waits/register.json', event })
+  }
+  await clock.advance(149)
+  expect(world.calls.filter(a => a[0] === 'aos-wait').length).toBe(before)
+  await clock.advance(1)
+  expect(world.calls.filter(a => a[0] === 'aos-wait').length).toBe(before + 1)
 })

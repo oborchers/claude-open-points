@@ -20,6 +20,8 @@ async function resolveOwner($: EngineInterface): Promise<string | null> {
 
 export const register: Register = on => {
   let timer: Timer | null = null
+  let fileTimer: Timer | null = null
+  let watchedPath: string | null = null
   let generation = 0
   let flight: Promise<void> | null = null
   let registered = false
@@ -27,8 +29,23 @@ export const register: Register = on => {
   let failures = 0
   let terminalColumns = 120
   let refresh: (() => Promise<void>) | null = null
+  on('classic.SessionStart', async ($, e, next) => {
+    const result = await next(e)
+    const homeDirectory = await $.env.get('HOME')
+    if (!homeDirectory) return result
+    watchedPath = `${homeDirectory.replace(/\/$/, '')}/.local/state/agent-os/waits/register.json`
+    return { ...result, watchPaths: [...new Set([...(result.watchPaths ?? []), watchedPath])] }
+  }).catch(($, e, next) => next(e))
+  on('classic.FileChanged', ($, e, next) => {
+    if (watchedPath !== null && e.file_path === watchedPath) {
+      fileTimer?.cancel()
+      fileTimer = $.clock.after(150, () => { void refresh?.() })
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
   on('session.start', async ($, e, next) => {
     timer?.cancel()
+    fileTimer?.cancel()
     const mine = ++generation
     flight = null
     failures = 0
@@ -71,6 +88,7 @@ export const register: Register = on => {
   })
   on('session.end', ($, e, next) => {
     timer?.cancel()
+    fileTimer?.cancel()
     generation += 1
     refresh = null
     return next(e)
