@@ -1,0 +1,16 @@
+{
+  "name": "claude-open-points",
+  "owner": {
+    "name": "oborchers"
+  },
+  "metadata": {
+    "description": "Read-only waiting questions in Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "open-points",
+      "source": "./",
+      "description": "Local waiting questions above the prompt and in a spacious, read-only panel."
+    }
+  ]
+}

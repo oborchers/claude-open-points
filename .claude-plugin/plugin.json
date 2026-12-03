@@ -1,0 +1,6 @@
+{
+  "name": "open-points",
+  "version": "0.1.0",
+  "description": "Read-only waiting points above the prompt and in a compact panel.",
+  "types": "./types/index.d.ts"
+}
