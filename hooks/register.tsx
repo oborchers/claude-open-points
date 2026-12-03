@@ -27,6 +27,7 @@ export const register: Register = on => {
   let registered = false
   let scopeChosen = false
   let failures = 0
+  let pendingFileRefresh = false
   let terminalColumns = 120
   let refresh: (() => Promise<void>) | null = null
   on('classic.SessionStart', async ($, e, next) => {
@@ -39,7 +40,10 @@ export const register: Register = on => {
   on('classic.FileChanged', ($, e, next) => {
     if (watchedPath !== null && e.file_path === watchedPath) {
       fileTimer?.cancel()
-      fileTimer = $.clock.after(150, () => { void refresh?.() })
+      fileTimer = $.clock.after(150, () => {
+        if (flight) pendingFileRefresh = true
+        else void refresh?.()
+      })
     }
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -49,6 +53,7 @@ export const register: Register = on => {
     const mine = ++generation
     flight = null
     failures = 0
+    pendingFileRefresh = false
     scopeChosen = false
     registered = false
     await change($, () => initial)
@@ -78,7 +83,10 @@ export const register: Register = on => {
         if (mine !== generation) return
         flight = null
         try {
-          if (e.isInteractive) timer = $.clock.after(60000, () => { void refresh?.() })
+          if (pendingFileRefresh) {
+            pendingFileRefresh = false
+            fileTimer = $.clock.after(150, () => { void refresh?.() })
+          } else if (e.isInteractive) timer = $.clock.after(60000, () => { void refresh?.() })
         } catch { /* The session or module has already ended. */ }
       })
       return flight
