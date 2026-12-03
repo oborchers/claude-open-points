@@ -16,6 +16,7 @@ function setup(on: On, owner = 'demo-main') {
   on('command.register', (_$, e) => { world.commands.push(e.name); return { value: { command: e.name } } })
   on('ui.open', (_$, e) => { world.opened.push(e.id); return { value: { isPlaced: true } } })
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
   on('classic.SessionStart', () => ({ watchPaths: ['/demo/existing'] }))
   on('classic.FileChanged', () => ({}))
   on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Text', children: ['other mod band'] }))
@@ -180,4 +181,24 @@ test('watches only the register and coalesces atomic replacement events into one
   expect(world.calls.filter(a => a[0] === 'aos-wait').length).toBe(before)
   await clock.advance(1)
   expect(world.calls.filter(a => a[0] === 'aos-wait').length).toBe(before + 1)
+})
+
+test('clear keeps automatic refresh, explicit refresh and register notifications working', async ($, on) => {
+  const { world, clock } = setup(on)
+  await start($, clock)
+  const pane = await $.ui.mount({ plugin: 'open-points', surface: 'terminal', component: 'Pane', requestId: 'open-points', props: { title: 'Wartepunkte', isFocused: true, bodyColumns: 40, placement: 'inline' } as never })
+  await $.session.end({ reason: 'clear', sessionId: 'demo-session', resume: { id: 'demo-session' } })
+  world.items = [raw({ question: 'Frage nach clear' })]
+  await clock.advance(60000)
+  expect(text(await pane.drawn())).toContain('Frage nach clear')
+  world.items = [raw({ question: 'Frage nach manuellem Laden' })]
+  await command($)
+  await clock.settle()
+  expect(text(await pane.drawn())).toContain('Frage nach manuellem Laden')
+  // No classic.SessionStart replay: a reloaded module still receives the existing watch's events.
+  world.items = [raw({ question: 'Frage nach Dateiänderung' })]
+  await $.classic.FileChanged({ file_path: '/demo/.local/state/agent-os/waits/register.json', event: 'add' })
+  await clock.advance(150)
+  expect(text(await pane.drawn())).toContain('Frage nach Dateiänderung')
+  await pane.unmount()
 })
