@@ -2,6 +2,16 @@
 
 A small, read-only Claude Code mod for a local `aos-wait` register. It shows the number of open questions above the prompt. The band stays silent when no question needs an answer. It does not answer, claim, close or change points.
 
+## Install
+
+In Claude Code:
+
+```text
+/plugin install open-points --marketplace oborchers/claude-open-points
+```
+
+Restart Claude Code after installation to load the mod in a fresh session. The source remains this repository; no separate catalog publication is needed.
+
 ## Load locally
 
 Requires Claude Code with hooks modules (the `claude-code` engine interface), and `aos-wait` on PATH. This uses the same mod interface as gh-status, rather than a shell hook that writes into the conversation.
