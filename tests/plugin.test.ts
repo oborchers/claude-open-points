@@ -1,0 +1,81 @@
+import { test, expect, mock } from 'claude-code/testing'
+import type { On } from 'claude-code'
+import type { Engine } from 'claude-code/testing'
+
+const raw = (fields: Record<string, unknown> = {}) => ({ id: 'W-101', owner: 'demo-main', question: 'Welche Testfarbe passt?', choices: ['Blau', 'Grün'], where: 'Demo-Chat', created: '2026-01-01T10:00:00Z', deadline: null, state: 'open', ...fields })
+const done = (stdout = '', exitCode = 0) => ({ stdout, exitCode, stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
+function setup(on: On, owner = 'demo-main') {
+  const world = { calls: [] as string[][], items: [raw()], fail: false, opened: [] as string[], commands: [] as string[] }
+  const clock = mock.clock(on, { now: Date.parse('2026-01-01T12:00:00Z') })
+  mock.store(on)
+  on('env.get', () => ({ value: 'p-demo' }))
+  on('process.run', (_$, e) => {
+    world.calls.push([...e.argv])
+    return { value: e.argv[0] === 'herdr' ? done(JSON.stringify({ result: { agents: [{ pane_id: 'p-demo', name: owner }] } })) : world.fail ? done('', 1) : done(JSON.stringify({ items: world.items })) }
+  })
+  on('command.register', (_$, e) => { world.commands.push(e.name); return { value: { command: e.name } } })
+  on('ui.open', (_$, e) => { world.opened.push(e.id); return { value: { isPlaced: true } } })
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Text', children: ['other mod band'] }))
+  return { world, clock }
+}
+const start = async ($: Engine, clock: ReturnType<typeof mock.clock>) => {
+  await $.session.start({ cwd: '/demo', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+}
+const command = ($: Engine) => $.command.run({ command: 'open-points', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 80 } })
+const props = { hasSurvey: false, isWorking: false, maxRows: 4, bodyColumns: 80, scroll: { offset: 0, bodyRows: 20 }, view: {} }
+function text(node: unknown): string {
+  if (typeof node === 'string') return node
+  if (!node || typeof node !== 'object') return ''
+  const n = node as { props?: { label?: string }; children?: unknown[] }
+  return (n.props?.label ?? '') + (n.children ?? []).map(text).join('\n')
+}
+
+test('loads the register, composes the band, opens details and switches scope on both surfaces', async ($, on) => {
+  const { world, clock } = setup(on)
+  world.items.push(raw({ id: 'W-102', owner: 'demo-other', question: 'Zweite Frage' }))
+  await start($, clock)
+  expect(world.commands).toEqual(['open-points'])
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const band = await $.ui.mount({ plugin: 'test', surface, component: 'AbovePrompt', props })
+    const bandText = text(await band.drawn())
+    expect(bandText).toContain('1 offene Frage')
+    expect(bandText).toContain('other mod band')
+    await band.unmount()
+    await command($)
+    const panel = await $.ui.mount({ plugin: 'open-points', surface, component: 'Pane', requestId: 'open-points', props: { title: 'Wartepunkte', isFocused: true, bodyColumns: 32, placement: 'inline' } as never })
+    expect(text(await panel.drawn())).toContain('Welche Testfarbe passt?')
+    expect(text(await panel.drawn())).not.toContain('Zweite Frage')
+    await panel.press({ key: 'point-W-101' })
+    await clock.settle()
+    const detail = text(await panel.drawn())
+    expect(detail).toContain('Blau')
+    expect(detail).toContain('Grün')
+    expect(detail).toContain('Demo-Chat')
+    await panel.press({ key: 'scope' })
+    await clock.settle()
+    expect(text(await panel.drawn())).toContain('Zweite Frage')
+    await panel.press({ key: 'scope' })
+    await clock.settle()
+    await panel.unmount()
+  }
+  expect(world.opened).toEqual(['open-points', 'open-points'])
+  expect(world.calls.every(argv => ['aos-wait list --json', 'herdr agent list'].includes(argv.join(' ')))).toBe(true)
+})
+
+test('chief defaults to all and refresh failure replaces stale data', async ($, on) => {
+  const { world, clock } = setup(on, 'agent-os-chief')
+  await start($, clock)
+  const band = await $.ui.mount({ plugin: 'test', surface: 'terminal', component: 'AbovePrompt', props })
+  expect(text(await band.drawn())).toContain('1 offene Frage')
+  world.fail = true
+  await command($)
+  expect(text(await band.drawn())).toContain('aos-wait nicht erreichbar')
+  expect(text(await band.drawn())).not.toContain('1 offene Frage')
+  world.fail = false
+  world.items = []
+  await command($)
+  expect(text(await band.drawn())).toBe('other mod band')
+  await band.unmount()
+})
