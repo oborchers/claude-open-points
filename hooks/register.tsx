@@ -52,6 +52,12 @@ export const register: Register = on => {
     if (e.isInteractive) void refresh()
     return next(e)
   })
+  on('session.end', ($, e, next) => {
+    timer?.cancel()
+    generation += 1
+    refresh = null
+    return next(e)
+  })
   on('command.run', async ($, e, next) => {
     if (!registered || e.command !== ID) return next(e)
     const argument = e.args.trim().toLowerCase()
@@ -60,7 +66,7 @@ export const register: Register = on => {
     await refresh?.()
     const opened = await $.ui.open({ id: ID, title: 'Wartepunkte', rows: 20, focus: true })
     return { text: opened.isPlaced ? '' : 'Wartepunkte: Panel hier nicht verfügbar.' }
-  })
+  }).catch(($, e, next) => e.command === ID && registered ? { text: 'Wartepunkte: Panel hier nicht verfügbar.' } : next(e))
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const others = await next(e)
     if (e.props.hasSurvey || (e.surface !== 'terminal' && e.surface !== 'desktop')) return others
