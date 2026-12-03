@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'claude-code/testing'
-import { parsePoints, fetchPoints, sessionOwner, visiblePoints, age, due, clean } from '../src/data'
+import { parsePoints, parseRegister, fetchPoints, sessionOwner, visiblePoints, age, due, clean } from '../src/data'
 
 export const point = (fields: Record<string, unknown> = {}) => ({
   id: 'W-101', owner: 'demo-main', question: 'Welche Testfarbe passt?', choices: ['Blau', 'Grün'],
@@ -15,14 +15,17 @@ describe('register boundary', () => {
       point({ id: 'W-101', label: 'demo-main-1', created: '2026-01-01T11:00:00Z' }),
       point({ id: 'W-100' }),
     ]))
-    expect(result.map(p => p.id)).toEqual(['W-100', 'W-101', 'W-104'])
-    expect(result.map(p => p.label)).toEqual(['W-100', 'demo-main-1', 'W-104'])
-    expect(result[2]?.inProgress).toBe(true)
+    expect(result.map(p => p.id)).toEqual(['W-100', 'W-101'])
+    expect(result.map(p => p.label)).toEqual(['W-100', 'demo-main-1'])
+    expect(result.some(p => p.inProgress)).toBe(false)
   })
-  test('validates the envelope and every visible point instead of presenting partial truth', () => {
-    for (const text of ['oops', '[]', '{}', payload([point({ created: 'yesterday' })]), payload([point({ choices: [1] })]), payload([point(), point()])]) {
+  test('rejects an invalid envelope and preserves readable points in a partly invalid register', () => {
+    for (const text of ['oops', '[]', '{}']) {
       expect(() => parsePoints(text)).toThrow()
     }
+    const result = parseRegister(payload([point(), point({ id: 'W-102', choices: [1] }), point({ created: 'yesterday' })]))
+    expect(result.points).toHaveLength(1)
+    expect(result.skipped).toBe(2)
   })
   test('removes terminal controls without losing multiline question text', () => {
     expect(clean('\x1b[31mHello\x1b[0m\nworld\x07')).toBe('Hello\nworld')
@@ -31,8 +34,8 @@ describe('register boundary', () => {
     const calls: unknown[] = []
     expect(await fetchPoints(async (argv, options) => { calls.push([argv, options]); return { exitCode: 0, stdout: payload([point()]) } })).toMatchObject({ problem: null })
     expect(calls).toEqual([[['aos-wait', 'list', '--json'], { timeoutMs: 5000 }]])
-    expect(await fetchPoints(async () => ({ exitCode: 127, stdout: '' }))).toEqual({ points: [], problem: 'aos-wait fehlt' })
-    expect(await fetchPoints(async () => { throw new Error('private diagnostic') })).toEqual({ points: [], problem: 'aos-wait nicht erreichbar' })
+    expect(await fetchPoints(async () => ({ exitCode: 127, stdout: '' }))).toEqual({ points: [], problem: 'aos-wait fehlt', notice: null })
+    expect(await fetchPoints(async () => { throw new Error('private diagnostic') })).toEqual({ points: [], problem: 'aos-wait nicht erreichbar', notice: null })
     expect(await fetchPoints(async () => ({ exitCode: 0, stdout: '{}', isStdoutTruncated: true }))).toMatchObject({ problem: 'aos-wait: Ausgabe zu groß' })
     expect(await fetchPoints(async () => ({ exitCode: 0, stdout: '{}' }))).toMatchObject({ problem: 'aos-wait: ungültige Daten' })
   })
@@ -53,11 +56,11 @@ describe('scope and timestamps', () => {
     expect(visiblePoints(points, null, false)).toHaveLength(0)
     expect(visiblePoints(points, null, true)).toHaveLength(2)
   })
-  test('shows age and an exact deadline with its timezone', () => {
+  test('shows age and a short local deadline', () => {
     const now = Date.parse('2026-01-01T11:00:00Z')
     expect(age('2026-01-01T10:00:00Z', now)).toBe('1 Std.')
     expect(age('2026-01-02T10:00:00Z', now)).toBe('0 Min.')
-    expect(due('2026-01-01T10:00:00Z', now)).toBe('überfällig: 2026-01-01 10:00:00Z')
-    expect(due(null, now)).toBe('keine Frist')
+    expect(due('2026-01-01T10:00:00Z', now)).toContain('Überfällig: 01.01.')
+    expect(due(null, now)).toBe('')
   })
 })

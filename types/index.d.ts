@@ -9,7 +9,7 @@ export type Point = {
   deadline: string | null;
   inProgress: boolean;
 };
-export type View = { points: Point[]; problem: string | null; owner: string | null; all: boolean; selected: string | null; page: number };
+export type View = { points: Point[]; problem: string | null; notice: string | null; owner: string | null; all: boolean; selected: string | null; page: number };
 declare module 'claude-code' {
   interface PluginState {
     'open-points': { view: View };

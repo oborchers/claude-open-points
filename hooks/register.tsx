@@ -5,47 +5,64 @@ import { fetchPoints, sessionOwner } from '../src/data'
 import { band, panel, PAGE_SIZE } from '../src/ui'
 
 const ID = 'open-points'
-const initial: View = { points: [], problem: null, owner: null, all: false, selected: null, page: 0 }
+const initial: View = { points: [], problem: null, notice: null, owner: null, all: false, selected: null, page: 0 }
 const state = atom({ plugin: 'open-points', key: 'view' } as const, initial)
-
 const change = ($: EngineInterface, fn: (view: View) => View) => update($, state, fn)
+
+async function resolveOwner($: EngineInterface): Promise<string | null> {
+  try {
+    const pane = await $.env.get('HERDR_PANE_ID')
+    if (!pane) return null
+    const result = await $.process.run(['herdr', 'agent', 'list'], { timeoutMs: 2000 })
+    return result.exitCode === 0 ? sessionOwner(result.stdout, pane) : null
+  } catch { return null }
+}
 
 export const register: Register = on => {
   let timer: Timer | null = null
   let generation = 0
   let flight: Promise<void> | null = null
   let registered = false
+  let scopeChosen = false
+  let failures = 0
+  let terminalColumns = 120
   let refresh: (() => Promise<void>) | null = null
   on('session.start', async ($, e, next) => {
     timer?.cancel()
     const mine = ++generation
     flight = null
+    failures = 0
+    scopeChosen = false
     registered = false
-    let owner: string | null = null
-    try {
-      const pane = await $.env.get('HERDR_PANE_ID')
-      if (pane) {
-        const agents = await $.process.run(['herdr', 'agent', 'list'], { timeoutMs: 2000 })
-        if (agents.exitCode === 0) owner = sessionOwner(agents.stdout, pane)
-      }
-    } catch { /* Unknown identity stays explicit, never substitute another session. */ }
-    await change($, () => ({ ...initial, owner, all: owner === 'agent-os-chief' }))
+    await change($, () => initial)
     try {
       await $.command.register({ name: ID, description: 'Offene Wartepunkte anzeigen' })
       registered = true
-    } catch { /* Do not hide a command owned by another plugin. */ }
+    } catch { /* The engine refuses unavailable command names. */ }
     refresh = () => {
       if (mine !== generation) return Promise.resolve()
       if (flight) return flight
       timer?.cancel()
       flight = (async () => {
-        const result = await fetchPoints((argv, options) => $.process.run(argv, options))
+        const previous = await read($, state)
+        const [owner, result] = await Promise.all([
+          previous.owner === null ? resolveOwner($) : Promise.resolve(previous.owner),
+          fetchPoints((argv, options) => $.process.run(argv, options)),
+        ])
         if (mine !== generation) return
-        await change($, view => ({ ...view, ...result }))
-      })().finally(() => {
+        failures = result.problem === null ? 0 : failures + 1
+        await change($, view => ({
+          ...view, owner, all: scopeChosen ? view.all : owner === 'agent-os-chief',
+          ...(result.problem === null ? result : failures >= 2 || view.points.length === 0 ? {
+            problem: `${result.problem}${view.points.length ? ' · letzter gelesener Stand' : ''}`,
+          } : {}),
+        }))
+      })().catch(() => { /* An optional display must never reject a background task. */ }).finally(() => {
         if (mine !== generation) return
         flight = null
-        if (e.isInteractive) timer = $.clock.after(15000, () => { void refresh?.() })
+        try {
+          if (e.isInteractive) timer = $.clock.after(60000, () => { void refresh?.() })
+        } catch { /* The session or module has already ended. */ }
       })
       return flight
     }
@@ -62,9 +79,13 @@ export const register: Register = on => {
     if (!registered || e.command !== ID) return next(e)
     const argument = e.args.trim().toLowerCase()
     if (!['', 'all', 'own'].includes(argument)) return { text: 'Usage: /open-points [all | own]' }
-    if (argument) await change($, v => ({ ...v, all: argument === 'all', selected: null, page: 0 }))
-    await refresh?.()
-    const opened = await $.ui.open({ id: ID, title: 'Wartepunkte', rows: 20, focus: true })
+    if (argument) {
+      scopeChosen = true
+      await change($, v => ({ ...v, all: argument === 'all', selected: null, page: 0 }))
+    }
+    terminalColumns = e.presentation.columns || terminalColumns
+    const opened = await $.ui.open({ id: ID, title: 'Wartepunkte', rows: 36, columns: Math.max(72, Math.round(terminalColumns * 0.6)), focus: true })
+    void refresh?.()
     return { text: opened.isPlaced ? '' : 'Wartepunkte: Panel hier nicht verfügbar.' }
   }).catch(($, e, next) => e.command === ID && registered ? { text: 'Wartepunkte: Panel hier nicht verfügbar.' } : next(e))
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -79,12 +100,13 @@ export const register: Register = on => {
   })
   on('ui.render', { component: 'Pane', requestId: ID }, async ($, e, next) => {
     if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
+    if (e.surface === 'terminal' && e.viewport) terminalColumns = e.viewport.columns
     const view = await read($, state)
     return panel($.ui.resolve(e), view, e.props.bodyColumns, await $.clock.now(), {
-      toggle: () => { void change($, v => ({ ...v, all: !v.all, selected: null, page: 0 })) },
+      toggle: () => { scopeChosen = true; void change($, v => ({ ...v, all: !v.all, selected: null, page: 0 })).catch(() => {}) },
       refresh: () => { void refresh?.() },
-      select: selected => { void change($, v => ({ ...v, selected })) },
-      page: step => { void change($, v => ({ ...v, page: Math.max(0, Math.min(v.page, Math.max(0, Math.ceil(v.points.filter(p => v.all || p.owner === v.owner).length / PAGE_SIZE) - 1)) + step) })) },
+      select: selected => { void change($, v => ({ ...v, selected })).catch(() => {}) },
+      page: step => { void change($, v => ({ ...v, page: Math.max(0, Math.min(v.page, Math.max(0, Math.ceil(v.points.filter(p => v.all || p.owner === v.owner).length / PAGE_SIZE) - 1)) + step) })).catch(() => {}) },
     })
   })
 }

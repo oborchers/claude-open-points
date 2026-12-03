@@ -27,13 +27,13 @@ Run `/open-points` to open the panel. `/open-points all` and `/open-points own` 
 
 The default scope is the current Herdr session. The chief session defaults to all sessions. Identity comes from the caller's `HERDR_PANE_ID` matched against `herdr agent list`, as in the wait hook. Outside Herdr, or if identity cannot be resolved, the panel says so and offers `a` to show all points. It never guesses from the focused pane.
 
-The list shows five points per page. Each question has a second line for its label (or ID), session, age and deadline. Long list lines are shortened; details preserve the full question and choices and use the panel's scrolling. Narrow windows prioritize the question and identifier.
+The panel asks for 60% of the terminal width, at least 72 columns, and 36 rows. Claude Code clamps it to the available room, and a width you drag it to wins. Five points appear per page, with space between questions. In all-sessions mode each session has its own heading and group. Questions wrap in full instead of being cut off. The label (or ID) opens details, including choices and where to answer. Deadlines appear only when set, in local time. Long content uses the panel's scrolling.
 
 ## Data and failure behavior
 
-The only register command is `aos-wait list --json`. It runs every 15 seconds in interactive sessions, and on panel opening or refresh, with a five-second timeout and no overlapping reads. Open points come first, oldest first. Points marked `in_progress` appear at the end and do not increase the number needing an answer. Answered points without that marker and closed points are omitted.
+The only register command is `aos-wait list --json`. It runs every 60 seconds in interactive sessions, and on panel opening or refresh, with a five-second timeout and no overlapping reads. Only `state: open` is displayed. Open points come first, oldest first within each session group. Points marked `in_progress` appear at the end and do not increase the number needing an answer. Answered and closed points are omitted. An unknown session identity is retried on the next read. Opening the panel and starting a session never wait for the data command.
 
-A missing command, failed read or invalid response produces one short notice. Old data is cleared on failure. No register text is passed to the model, a shell command, or an external service. No persistent register cache is written by this plugin. The prompt band composes with other mods, including gh-status.
+A missing command, failed read or invalid response produces one short notice. With an earlier successful read, one transient failure keeps the last data. After two consecutive failures the panel explicitly marks that data as the last read state, and the band shows the problem instead of a current count. A successful read clears the warning. Individual malformed points are omitted with their unreadable count; readable points stay visible. No register text is passed to the model, a shell command, or an external service. No persistent register cache is written by this plugin. The prompt band composes with other mods, including gh-status.
 
 ## Development
 
