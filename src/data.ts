@@ -17,6 +17,7 @@ export function parsePoints(text: string): Point[] {
   const ids = new Set<string>()
   for (const raw of data.items) {
     if (!object(raw)) throw new Error('format')
+    if (raw.state === 'closed') continue
     const running = raw.in_progress === true || raw.state === 'in_progress'
     if (raw.state !== 'open' && !running) continue
     if (!string(raw.id) || !raw.id || ids.has(raw.id) || !string(raw.owner) || !string(raw.question) ||

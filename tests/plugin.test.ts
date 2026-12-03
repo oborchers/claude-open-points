@@ -24,7 +24,7 @@ const start = async ($: Engine, clock: ReturnType<typeof mock.clock>) => {
   await clock.settle()
 }
 const command = ($: Engine) => $.command.run({ command: 'open-points', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 80 } })
-const props = { hasSurvey: false, isWorking: false, maxRows: 4, bodyColumns: 80, scroll: { offset: 0, bodyRows: 20 }, view: {} }
+const props = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 4, bodyColumns: 80, scroll: { offset: 0, bodyRows: 20 }, view: {} }
 function text(node: unknown): string {
   if (typeof node === 'string') return node
   if (!node || typeof node !== 'object') return ''

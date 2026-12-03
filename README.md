@@ -16,7 +16,7 @@ To load alongside gh-status, without installing either plugin:
 claude --plugin-dir /path/to/claude-open-points --plugin-dir /path/to/claude-gh-status
 ```
 
-Run `/open-points` to open the panel. Select a question to see its complete text, choices and answer location. Buttons support keyboard focus and Enter.
+Run `/open-points` to open the panel. `/open-points all` and `/open-points own` set its scope directly. Select a question to see its complete text, choices and answer location. Buttons support keyboard focus and Enter.
 
 | Key in the panel | Action |
 | --- | --- |

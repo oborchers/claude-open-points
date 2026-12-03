@@ -54,7 +54,9 @@ export const register: Register = on => {
   })
   on('command.run', async ($, e, next) => {
     if (!registered || e.command !== ID) return next(e)
-    if (e.args.trim()) return { text: 'Usage: /open-points' }
+    const argument = e.args.trim().toLowerCase()
+    if (!['', 'all', 'own'].includes(argument)) return { text: 'Usage: /open-points [all | own]' }
+    if (argument) await change($, v => ({ ...v, all: argument === 'all', selected: null, page: 0 }))
     await refresh?.()
     const opened = await $.ui.open({ id: ID, title: 'Wartepunkte', rows: 20, focus: true })
     return { text: opened.isPlaced ? '' : 'Wartepunkte: Panel hier nicht verfügbar.' }

@@ -23,7 +23,7 @@ export function band(table: Table, view: View, columns: number): RenderElement |
 function pointRow(table: Table, point: Point, columns: number, now: number, onPress: () => void): RenderElement {
   const { Box, Text, Button } = table
   return <Box flexDirection="column">
-    <Button key={`point-${point.id}`} label={short(point.question, columns)} onPress={onPress} />
+    <Button plain dimColor={point.inProgress} key={`point-${point.id}`} label={short(point.question, columns)} onPress={onPress} />
     <Text dimColor>{short(`${point.label} · ${point.owner} · ${age(point.created, now)} · ${due(point.deadline, now)}${point.inProgress ? ' · in Arbeit' : ''}`, columns)}</Text>
   </Box>
 }
@@ -37,9 +37,9 @@ export function panel(table: Table, view: View, columns: number, now: number, ac
   return <Box flexDirection="column">
     <Text bold>{scope(view)}</Text>
     <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-      <Button key="scope" hotkey="a" label={view.all ? 'Eigene' : 'Alle'} onPress={actions.toggle} />
-      <Button key="refresh" hotkey="r" label="Neu laden" onPress={actions.refresh} />
-      {selected && <Button key="back" hotkey="b" label="Zurück" onPress={() => actions.select(null)} />}
+      <Button plain key="scope" hotkey="a" label={view.all ? 'Eigene' : 'Alle'} onPress={actions.toggle} />
+      <Button plain key="refresh" hotkey="r" label="Neu laden" onPress={actions.refresh} />
+      {selected && <Button plain key="back" hotkey="b" label="Zurück" onPress={() => actions.select(null)} />}
     </Box>
     {view.problem ? <Text>{view.problem}. Mit r erneut laden.</Text> : view.owner === null && !view.all ?
       <Text>Session unbekannt. Mit a alle Punkte zeigen.</Text> : selected ? <Box flexDirection="column">
@@ -58,9 +58,9 @@ export function panel(table: Table, view: View, columns: number, now: number, ac
         {points.length === 0 && <Text>Keine offenen Fragen.</Text>}
         {points.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(point => pointRow(table, point, columns, now, () => actions.select(point.id)))}
         {last > 0 && <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-          {page > 0 && <Button key="previous" hotkey="p" label="Vorherige" onPress={() => actions.page(-1)} />}
+          {page > 0 && <Button plain key="previous" hotkey="p" label="Vorherige" onPress={() => actions.page(-1)} />}
           <Text>{page + 1}/{last + 1}</Text>
-          {page < last && <Button key="next" hotkey="n" label="Weitere" onPress={() => actions.page(1)} />}
+          {page < last && <Button plain key="next" hotkey="n" label="Weitere" onPress={() => actions.page(1)} />}
         </Box>}
       </Box>}
   </Box>
