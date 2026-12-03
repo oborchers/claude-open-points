@@ -36,6 +36,7 @@ describe('register boundary', () => {
     expect(calls).toEqual([[['aos-wait', 'list', '--json'], { timeoutMs: 5000 }]])
     expect(await fetchPoints(async () => ({ exitCode: 127, stdout: '' }))).toEqual({ points: [], problem: 'aos-wait fehlt', notice: null })
     expect(await fetchPoints(async () => { throw new Error('private diagnostic') })).toEqual({ points: [], problem: 'aos-wait nicht erreichbar', notice: null })
+    expect(await fetchPoints(async () => { throw new Error('spawn aos-wait ENOENT') })).toEqual({ points: [], problem: 'aos-wait fehlt', notice: null })
     expect(await fetchPoints(async () => ({ exitCode: 0, stdout: '{}', isStdoutTruncated: true }))).toMatchObject({ problem: 'aos-wait: Ausgabe zu groß' })
     expect(await fetchPoints(async () => ({ exitCode: 0, stdout: '{}' }))).toMatchObject({ problem: 'aos-wait: ungültige Daten' })
   })

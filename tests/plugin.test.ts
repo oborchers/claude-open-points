@@ -5,13 +5,13 @@ import type { Engine } from 'claude-code/testing'
 const raw = (fields: Record<string, unknown> = {}) => ({ id: 'W-101', owner: 'demo-main', question: 'Welche Testfarbe passt?', choices: ['Blau', 'Grün'], where: 'Demo-Chat', created: '2026-01-01T10:00:00Z', deadline: null, state: 'open', ...fields })
 const done = (stdout = '', exitCode = 0) => ({ stdout, exitCode, stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
 function setup(on: On, owner = 'demo-main') {
-  const world = { calls: [] as string[][], items: [raw()], fail: false, opened: [] as string[], commands: [] as string[] }
+  const world = { calls: [] as string[][], items: [raw()], fail: false, identityFails: false, opened: [] as string[], commands: [] as string[] }
   const clock = mock.clock(on, { now: Date.parse('2026-01-01T12:00:00Z') })
   mock.store(on)
   on('env.get', () => ({ value: 'p-demo' }))
   on('process.run', (_$, e) => {
     world.calls.push([...e.argv])
-    return { value: e.argv[0] === 'herdr' ? done(JSON.stringify({ result: { agents: [{ pane_id: 'p-demo', name: owner }] } })) : world.fail ? done('', 1) : done(JSON.stringify({ items: world.items })) }
+    return { value: e.argv[0] === 'herdr' && world.identityFails ? done('', 1) : e.argv[0] === 'herdr' ? done(JSON.stringify({ result: { agents: [{ pane_id: 'p-demo', name: owner }] } })) : world.fail ? done('', 1) : done(JSON.stringify({ items: world.items })) }
   })
   on('command.register', (_$, e) => { world.commands.push(e.name); return { value: { command: e.name } } })
   on('ui.open', (_$, e) => { world.opened.push(e.id); return { value: { isPlaced: true } } })
@@ -64,7 +64,7 @@ test('loads the register, composes the band, opens details and switches scope on
   expect(world.calls.every(argv => ['aos-wait list --json', 'herdr agent list'].includes(argv.join(' ')))).toBe(true)
 })
 
-test('chief defaults to all and refresh failure replaces stale data', async ($, on) => {
+test('chief defaults to all and consecutive read failures mark the last data', async ($, on) => {
   const { world, clock } = setup(on, 'agent-os-chief')
   await start($, clock)
   const band = await $.ui.mount({ plugin: 'test', surface: 'terminal', component: 'AbovePrompt', props })
@@ -139,5 +139,25 @@ test('all-sessions mode groups interleaved points and keeps running work last', 
   expect(content.indexOf('W-102')).toBeLessThan(content.indexOf('In Arbeit'))
   expect(content.indexOf('In Arbeit')).toBeLessThan(content.indexOf('W-104'))
   expect(content).not.toContain('keine Frist')
+  await pane.unmount()
+})
+
+test('retries an unknown identity without overriding an explicit all-sessions choice', async ($, on) => {
+  const { world, clock } = setup(on)
+  world.identityFails = true
+  await start($, clock)
+  const pane = await $.ui.mount({ plugin: 'open-points', surface: 'terminal', component: 'Pane', requestId: 'open-points', props: { title: 'Wartepunkte', isFocused: true, bodyColumns: 40, placement: 'inline' } as never })
+  expect(text(await pane.drawn())).toContain('Session wird ermittelt')
+  await pane.press({ key: 'scope' })
+  await clock.settle()
+  world.identityFails = false
+  await command($)
+  await clock.settle()
+  expect(text(await pane.drawn())).toContain('Alle Sessions')
+  expect(text(await pane.drawn())).toContain('Welche Testfarbe passt?')
+  await pane.press({ key: 'scope' })
+  await clock.settle()
+  expect(text(await pane.drawn())).toContain('demo-main')
+  expect(text(await pane.drawn())).not.toContain('Session wird ermittelt')
   await pane.unmount()
 })
